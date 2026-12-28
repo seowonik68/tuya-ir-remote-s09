@@ -9,6 +9,8 @@ local fan_codes = require "fan_codes"
 
 local PROFILE = "s09-main"
 local FAN = "fan" -- child key
+local FAN_BUTTONS = "monthdream41487.fanButtons" -- coloured button rows of the fan
+local BUTTONS = { "speed", "swing", "mode", "timer", "sync" }
 local SUMMARY = "monthdream41487.climateSummary" -- text shown on the app card
 local DP_TEMPERATURE, DP_HUMIDITY = "101", "102" -- temperature is in 0.1 C
 local MAX_FAILURES = 3 -- consecutive failed reads before the device is shown offline
@@ -133,12 +135,24 @@ local function set_power(fan, on)
   show_power(fan, current)
 end
 
-local function push(_, fan, command)
-  if command.component == "sync" then
+-- A button row always rests at "active" (shown in colour). Reporting it again after a
+-- press tells the app that the press is finished.
+local function show_active(fan, button)
+  local ok, err = pcall(function()
+    fan:emit_event(capabilities[FAN_BUTTONS][button]({ value = "active" }, { state_change = true }))
+  end)
+  if not ok then log.warn("Fan: button state not updated: " .. tostring(err)) end
+end
+
+local function press_button(fan, button)
+  if button == "sync" then
     show_power(fan, not fan:get_field("power"))
-  elseif command.component ~= "power" and fan_codes[command.component] then
-    press(fan, command.component)
+  elseif button ~= "power" and fan_codes[button] then
+    press(fan, button)
+  else
+    return
   end
+  show_active(fan, button)
 end
 
 ---------------------------------------------------------------- lifecycle
@@ -146,6 +160,7 @@ local function device_init(driver, device)
   if device.parent_assigned_child_key then
     device:online()
     show_power(device, device:get_field("power") == true)
+    for _, button in ipairs(BUTTONS) do show_active(device, button) end
     return
   end
   start_polling(driver, device)
@@ -178,6 +193,14 @@ local function discovery(driver)
   }))
 end
 
+-- One command per button row, plus press(button) for routines.
+local button_handlers = {
+  press = function(_, fan, command) press_button(fan, command.args.button) end,
+}
+for _, button in ipairs(BUTTONS) do
+  button_handlers[button] = function(_, fan) press_button(fan, button) end
+end
+
 local driver = Driver("tuya-ir-remote-s09", {
   discovery = discovery,
   lifecycle_handlers = { init = device_init, infoChanged = device_info_changed },
@@ -186,7 +209,6 @@ local driver = Driver("tuya-ir-remote-s09", {
     capabilities.relativeHumidityMeasurement,
     capabilities.refresh,
     capabilities.switch,
-    capabilities.momentary,
   },
   capability_handlers = {
     [capabilities.refresh.ID] = {
@@ -196,9 +218,7 @@ local driver = Driver("tuya-ir-remote-s09", {
       [capabilities.switch.commands.on.NAME] = function(_, fan) set_power(fan, true) end,
       [capabilities.switch.commands.off.NAME] = function(_, fan) set_power(fan, false) end,
     },
-    [capabilities.momentary.ID] = {
-      [capabilities.momentary.commands.push.NAME] = push,
-    },
+    [FAN_BUTTONS] = button_handlers,
   },
 })
 

@@ -1,0 +1,106 @@
+id: monthdream41487.fanButtons
+version: 1
+status: proposed
+name: Fan Buttons
+ephemeral: false
+attributes:
+  mode:
+    schema:
+      type: object
+      properties:
+        value:
+          type: string
+          enum:
+            - ready
+            - active
+      additionalProperties: false
+      required:
+        - value
+    enumCommands: []
+  timer:
+    schema:
+      type: object
+      properties:
+        value:
+          type: string
+          enum:
+            - ready
+            - active
+      additionalProperties: false
+      required:
+        - value
+    enumCommands: []
+  swing:
+    schema:
+      type: object
+      properties:
+        value:
+          type: string
+          enum:
+            - ready
+            - active
+      additionalProperties: false
+      required:
+        - value
+    enumCommands: []
+  sync:
+    schema:
+      type: object
+      properties:
+        value:
+          type: string
+          enum:
+            - ready
+            - active
+      additionalProperties: false
+      required:
+        - value
+    enumCommands: []
+  speed:
+    schema:
+      type: object
+      properties:
+        value:
+          type: string
+          enum:
+            - ready
+            - active
+      additionalProperties: false
+      required:
+        - value
+    enumCommands: []
+commands:
+  mode:
+    name: mode
+    arguments: []
+    sensitive: false
+  timer:
+    name: timer
+    arguments: []
+    sensitive: false
+  swing:
+    name: swing
+    arguments: []
+    sensitive: false
+  press:
+    name: press
+    arguments:
+      - name: button
+        optional: false
+        schema:
+          type: string
+          enum:
+            - speed
+            - swing
+            - mode
+            - timer
+            - sync
+    sensitive: false
+  sync:
+    name: sync
+    arguments: []
+    sensitive: false
+  speed:
+    name: speed
+    arguments: []
+    sensitive: false

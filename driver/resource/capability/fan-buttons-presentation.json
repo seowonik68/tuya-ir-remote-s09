@@ -1,0 +1,196 @@
+{
+    "dashboard": {
+        "states": [],
+        "actions": [],
+        "panelItems": []
+    },
+    "detailView": [
+        {
+            "label": "1 · 2 · 3단계",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "speed",
+                    "off": "speed"
+                },
+                "state": {
+                    "value": "speed.value",
+                    "valueType": "string",
+                    "on": "active",
+                    "off": "ready",
+                    "label": "{{speed.value}}",
+                    "alternatives": [
+                        {
+                            "key": "active",
+                            "value": "바람세기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "ready",
+                            "value": "바람세기",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "방향",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "swing",
+                    "off": "swing"
+                },
+                "state": {
+                    "value": "swing.value",
+                    "valueType": "string",
+                    "on": "active",
+                    "off": "ready",
+                    "label": "{{swing.value}}",
+                    "alternatives": [
+                        {
+                            "key": "active",
+                            "value": "풍향조절",
+                            "type": "active"
+                        },
+                        {
+                            "key": "ready",
+                            "value": "풍향조절",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "바람 종류",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "mode",
+                    "off": "mode"
+                },
+                "state": {
+                    "value": "mode.value",
+                    "valueType": "string",
+                    "on": "active",
+                    "off": "ready",
+                    "label": "{{mode.value}}",
+                    "alternatives": [
+                        {
+                            "key": "active",
+                            "value": "자연풍/수면풍",
+                            "type": "active"
+                        },
+                        {
+                            "key": "ready",
+                            "value": "자연풍/수면풍",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "예약",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "timer",
+                    "off": "timer"
+                },
+                "state": {
+                    "value": "timer.value",
+                    "valueType": "string",
+                    "on": "active",
+                    "off": "ready",
+                    "label": "{{timer.value}}",
+                    "alternatives": [
+                        {
+                            "key": "active",
+                            "value": "시간조절",
+                            "type": "active"
+                        },
+                        {
+                            "key": "ready",
+                            "value": "시간조절",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "켜짐/꺼짐 표시만 변경 (신호 없음)",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "sync",
+                    "off": "sync"
+                },
+                "state": {
+                    "value": "sync.value",
+                    "valueType": "string",
+                    "on": "active",
+                    "off": "ready",
+                    "label": "{{sync.value}}",
+                    "alternatives": [
+                        {
+                            "key": "active",
+                            "value": "표시 맞추기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "ready",
+                            "value": "표시 맞추기",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        }
+    ],
+    "automation": {
+        "conditions": [],
+        "actions": [
+            {
+                "label": "리모컨 버튼",
+                "displayType": "list",
+                "list": {
+                    "alternatives": [
+                        {
+                            "key": "speed",
+                            "value": "바람세기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "swing",
+                            "value": "풍향조절",
+                            "type": "active"
+                        },
+                        {
+                            "key": "mode",
+                            "value": "자연풍/수면풍",
+                            "type": "active"
+                        },
+                        {
+                            "key": "timer",
+                            "value": "시간조절",
+                            "type": "active"
+                        },
+                        {
+                            "key": "sync",
+                            "value": "표시 맞추기",
+                            "type": "active"
+                        }
+                    ],
+                    "command": "press",
+                    "argumentType": "string"
+                }
+            }
+        ]
+    },
+    "id": "monthdream41487.fanButtons",
+    "version": 1
+}

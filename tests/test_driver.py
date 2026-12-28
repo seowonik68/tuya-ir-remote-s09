@@ -137,12 +137,16 @@ local function cap(id, attr)
   return { ID = id, commands = { refresh = { NAME = "refresh" } },
            [attr] = function(v) return { attr = attr, value = v } end }
 end
+active = {}
+local function active_event(b) return function(v, o)
+  assert(v.value == "active" and o.state_change); return { active = b } end end
 package.loaded["st.capabilities"] = {
+  ["monthdream41487.fanButtons"] = { speed = active_event("speed"), swing = active_event("swing"),
+    mode = active_event("mode"), timer = active_event("timer"), sync = active_event("sync") },
   temperatureMeasurement = cap("temperatureMeasurement", "temperature"),
   relativeHumidityMeasurement = cap("relativeHumidityMeasurement", "humidity"),
   refresh = cap("refresh", "_"),
   ["monthdream41487.climateSummary"] = cap("monthdream41487.climateSummary", "summary"),
-  momentary = { ID = "momentary", commands = { push = { NAME = "push" } } },
   switch = { ID = "switch", commands = { on = { NAME = "on" }, off = { NAME = "off" } },
     switch = { on = function() return "on" end, off = function() return "off" end } },
 }
@@ -183,10 +187,13 @@ fan = {
   set_field = function(_, k, v) fan_fields[k] = v end,
   online = function() fan_status = "online" end,
   offline = function() fan_status = "offline" end,
-  emit_event = function(_, e) fan_shown[#fan_shown + 1] = e end,
+  emit_event = function(_, e)
+    if type(e) == "table" then active[#active + 1] = e.active else fan_shown[#fan_shown + 1] = e end
+  end,
 }
 function fan_switch(c) drv.capability_handlers.switch[c](drv, fan, { component = "main" }); return fan_shown[#fan_shown] end
-function fan_push(c) drv.capability_handlers.momentary.push(drv, fan, { component = c }); return fan_shown[#fan_shown] end
+function fan_tap(c) drv.capability_handlers["monthdream41487.fanButtons"][c](drv, fan, { component = "main", args = {} }) end
+function fan_push(c) drv.capability_handlers["monthdream41487.fanButtons"].press(drv, fan, { component = "main", args = { button = c } }); return fan_shown[#fan_shown] end
 function run_delayed() local d = delayed; delayed = {}; for _, f in ipairs(d) do f() end end
 function timer_info() local n, s = 0; for t in pairs(timers) do n, s = n + 1, t.s end; return n, s end
 function refresh() drv.capability_handlers.refresh.refresh(drv, device, {}) end
@@ -237,6 +244,7 @@ def test_fan():
     assert g.created[1].parent_device_id == "parent-id" and g.created[1].profile == "s09-fan"
     lua.execute("drv.lifecycle_handlers.init(drv, device); run_delayed(); drv.lifecycle_handlers.init(drv, fan)")
     assert len(g.created) == 1 and g.fan_shown[1] == "off"  # no duplicate fan
+    assert list(g.active.values()) == ["speed", "swing", "mode", "timer", "sync"]
     def last(button):
         # the message must match what tinytuya sends (that one turned the real fan on)
         from tinytuya.Contrib import IRRemoteControlDevice
@@ -252,7 +260,9 @@ def test_fan():
     assert g.fan_switch("on") == "on" and len(sent) == 1    # already on: no toggle
     assert g.fan_switch("off") == "off" and len(sent) == 2; last("power")
     for n, b in enumerate(("speed", "swing", "mode", "timer"), 3):
-        g.fan_push(b); assert len(sent) == n; last(b)
+        (g.fan_tap if n % 2 else g.fan_push)(b); assert len(sent) == n; last(b)
+        assert len(g.active) == n + 3 and g.active[n + 3] == b
+    g.fan_push("power"); g.fan_push("unknown"); assert len(sent) == 6  # only panel buttons
     assert g.fan_push("sync") == "on" and len(sent) == 6    # display only
     for mode in ("down", "reject", "no-ack"):
         link["mode"] = mode
