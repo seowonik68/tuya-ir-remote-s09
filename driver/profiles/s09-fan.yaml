@@ -1,0 +1,33 @@
+name: s09-fan
+components:
+  - id: main
+    capabilities:
+      - id: switch
+        version: 1
+    categories:
+      - name: Fan
+  - id: speed
+    label: "바람세기"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: swing
+    label: "풍향조절"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: mode
+    label: "자연풍/수면풍"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: timer
+    label: "시간조절"
+    capabilities:
+      - id: momentary
+        version: 1
+  - id: sync
+    label: "켜짐/꺼짐 표시만 바꾸기 (신호 없음)"
+    capabilities:
+      - id: momentary
+        version: 1

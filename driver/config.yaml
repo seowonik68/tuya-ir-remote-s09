@@ -1,0 +1,5 @@
+name: 'Tuya IR Remote S09'
+packageKey: 'tuya-ir-remote-s09'
+permissions:
+  lan: {}
+  discovery: {}

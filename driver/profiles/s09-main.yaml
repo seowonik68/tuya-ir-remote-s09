@@ -1,0 +1,53 @@
+name: s09-main
+components:
+  - id: main
+    capabilities:
+      - id: temperatureMeasurement
+        version: 1
+      - id: relativeHumidityMeasurement
+        version: 1
+      - id: refresh
+        version: 1
+      - id: monthdream41487.climateSummary
+        version: 1
+    categories:
+      - name: RemoteController
+# App card showing temperature and humidity (resource/device-config/s09-main.yaml)
+metadata:
+  mnmn: SmartThingsCommunity
+  vid: e4cf2dca-aa4d-3273-9aa2-d995c1841fb5
+preferences:
+  - title: "IP 주소"
+    name: deviceIp
+    description: "공유기에서 고정한 S09의 내부 IP (예: 192.168.0.10)"
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      minLength: 7
+      maxLength: 15
+  - title: "로컬키 (Local Key)"
+    name: localKey
+    description: "tuyadevices.json의 local_key 16자리 (대소문자, 특수문자 구분)"
+    required: false
+    preferenceType: string
+    definition:
+      stringType: text
+      minLength: 16
+      maxLength: 16
+  - title: "온습도 갱신 주기 (분)"
+    name: pollMinutes
+    description: "S09에서 온습도를 읽어오는 간격"
+    required: false
+    preferenceType: integer
+    definition:
+      minimum: 1
+      maximum: 60
+      default: 5
+  - title: "선풍기 사용"
+    name: useFan
+    description: "켜면 선풍기 기기가 자동으로 추가됩니다. 선풍기를 지우려면 먼저 끄세요."
+    required: false
+    preferenceType: boolean
+    definition:
+      default: true

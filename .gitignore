@@ -1,0 +1,6 @@
+# Tuya account tokens and local keys
+tuyacreds.json
+tuyadevices.json
+
+# Python virtual environment
+.venv/

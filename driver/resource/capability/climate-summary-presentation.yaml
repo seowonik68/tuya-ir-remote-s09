@@ -1,0 +1,15 @@
+id: monthdream41487.climateSummary
+version: 1
+dashboard:
+  states:
+    - label: '{{summary.value}}'
+  actions: []
+  basicPlus: []
+detailView:
+  - label: 온습도
+    displayType: state
+    state:
+      label: '{{summary.value}}'
+automation:
+  conditions: []
+  actions: []

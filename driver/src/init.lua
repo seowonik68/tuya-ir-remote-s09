@@ -1,0 +1,205 @@
+-- Tuya S09 Wi-Fi IR remote: temperature, humidity and IR appliances over the
+-- local network. Each appliance is a child device of the S09.
+local capabilities = require "st.capabilities"
+local Driver = require "st.driver"
+local socket = require "cosock.socket"
+local log = require "log"
+local client = require "tuya.client"
+local fan_codes = require "fan_codes"
+
+local PROFILE = "s09-main"
+local FAN = "fan" -- child key
+local SUMMARY = "monthdream41487.climateSummary" -- text shown on the app card
+local DP_TEMPERATURE, DP_HUMIDITY = "101", "102" -- temperature is in 0.1 C
+local MAX_FAILURES = 3 -- consecutive failed reads before the device is shown offline
+
+local function settings(device)
+  local ip = (device.preferences.deviceIp or ""):match("^%s*(%d+%.%d+%.%d+%.%d+)%s*$")
+  local key = device.preferences.localKey or ""
+  if not ip or #key ~= 16 then return nil end
+  return ip, key
+end
+
+-- One connection to the S09 at a time; fn returns result, err.
+local busy = false
+local function exclusive(fn, ...)
+  local deadline = socket.gettime() + 15
+  while busy do
+    if socket.gettime() > deadline then return nil, "S09 is busy" end
+    socket.sleep(0.1)
+  end
+  busy = true
+  local called, result, err = pcall(fn, ...)
+  busy = false
+  if not called then return nil, result end
+  return result, err
+end
+
+local function find_fan(driver)
+  for _, d in ipairs(driver:get_devices()) do
+    if d.parent_assigned_child_key == FAN then return d end
+  end
+end
+
+local function set_online(driver, device, online)
+  for _, d in pairs({ device, find_fan(driver) }) do
+    if online then d:online() else d:offline() end
+  end
+end
+
+-- The app card shows a single value, so both readings are combined into one text.
+local function show_summary(device, temperature, humidity)
+  local ok, err = pcall(function()
+    device:emit_event(capabilities[SUMMARY].summary({
+      value = string.format("%.1f°C · %d%%", temperature / 10, math.floor(humidity + 0.5)),
+    }))
+  end)
+  if not ok then log.warn("S09: card text not updated: " .. tostring(err)) end
+end
+
+local function poll(driver, device)
+  local ip, key = settings(device)
+  if not ip then
+    log.warn("S09: enter the IP address and the 16-character local key in the device settings")
+    return
+  end
+  local dps, err = exclusive(client.read_status, ip, key)
+  if not dps then
+    local failures = (device:get_field("failures") or 0) + 1
+    device:set_field("failures", failures)
+    log.error(string.format("S09: read failed (%d): %s", failures, tostring(err)))
+    if failures >= MAX_FAILURES then set_online(driver, device, false) end
+    return
+  end
+
+  device:set_field("failures", 0)
+  set_online(driver, device, true)
+  local temperature, humidity = tonumber(dps[DP_TEMPERATURE]), tonumber(dps[DP_HUMIDITY])
+  log.info(string.format("S09: temperature=%s humidity=%s", tostring(temperature), tostring(humidity)))
+  if temperature then
+    device:emit_event(capabilities.temperatureMeasurement.temperature({ value = temperature / 10, unit = "C" }))
+  end
+  if humidity then
+    device:emit_event(capabilities.relativeHumidityMeasurement.humidity(
+      math.max(0, math.min(100, math.floor(humidity + 0.5)))))
+  end
+  if temperature and humidity then show_summary(device, temperature, humidity) end
+end
+
+local function start_polling(driver, device)
+  local timer = device:get_field("timer")
+  if timer then device.thread:cancel_timer(timer) end
+  local minutes = tonumber(device.preferences.pollMinutes) or 5
+  device:set_field("timer", device.thread:call_on_schedule(minutes * 60, function() poll(driver, device) end, "S09 poll"))
+  device.thread:call_with_delay(1, function() poll(driver, device) end, "S09 first poll")
+end
+
+local function ensure_fan(driver, device)
+  if device.preferences.useFan == false or find_fan(driver) then return end
+  log.info("S09: adding the fan")
+  driver:try_create_device({
+    type = "EDGE_CHILD",
+    label = "선풍기",
+    profile = "s09-fan",
+    parent_device_id = device.id,
+    parent_assigned_child_key = FAN,
+    vendor_provided_label = "S09 Fan",
+  })
+end
+
+---------------------------------------------------------------- fan
+-- The remote has one power toggle and IR has no feedback, so the shown state is
+-- the last one we caused. It is kept across hub restarts.
+local function show_power(fan, on)
+  fan:set_field("power", on, { persist = true })
+  fan:emit_event(on and capabilities.switch.switch.on() or capabilities.switch.switch.off())
+end
+
+local function press(fan, button)
+  local ip, key = settings(fan:get_parent_device())
+  if not ip then
+    log.warn("Fan: the S09 has no IP address or local key yet")
+    return false
+  end
+  local ok, err = exclusive(client.send_ir, ip, key, fan_codes[button])
+  if ok then log.info("Fan: sent " .. button) else log.error("Fan: " .. button .. " failed: " .. tostring(err)) end
+  return ok
+end
+
+local function set_power(fan, on)
+  local current = fan:get_field("power") == true
+  -- Already in that state: sending the toggle would do the opposite.
+  if current ~= on and press(fan, "power") then current = on end
+  show_power(fan, current)
+end
+
+local function push(_, fan, command)
+  if command.component == "sync" then
+    show_power(fan, not fan:get_field("power"))
+  elseif command.component ~= "power" and fan_codes[command.component] then
+    press(fan, command.component)
+  end
+end
+
+---------------------------------------------------------------- lifecycle
+local function device_init(driver, device)
+  if device.parent_assigned_child_key then
+    device:online()
+    show_power(device, device:get_field("power") == true)
+    return
+  end
+  start_polling(driver, device)
+  -- Delayed so that an existing fan is loaded first after a restart.
+  device.thread:call_with_delay(5, function() ensure_fan(driver, device) end, "S09 add fan")
+end
+
+local function device_info_changed(driver, device, _, args)
+  if device.parent_assigned_child_key then return end
+  local old = args.old_st_store.preferences or {}
+  local new = device.preferences
+  if old.deviceIp ~= new.deviceIp or old.localKey ~= new.localKey or old.pollMinutes ~= new.pollMinutes then
+    device:set_field("failures", 0)
+    start_polling(driver, device)
+  end
+  if old.useFan ~= new.useFan then ensure_fan(driver, device) end
+end
+
+-- "Scan nearby" creates the S09 once; its address and key are then entered in the settings.
+local function discovery(driver)
+  if #driver:get_devices() > 0 then return end
+  assert(driver:try_create_device({
+    type = "LAN",
+    device_network_id = "tuya-ir-remote-s09",
+    label = "S09",
+    profile = PROFILE,
+    manufacturer = "Tuya",
+    model = "S09",
+    vendor_provided_label = "Tuya S09 IR Remote",
+  }))
+end
+
+local driver = Driver("tuya-ir-remote-s09", {
+  discovery = discovery,
+  lifecycle_handlers = { init = device_init, infoChanged = device_info_changed },
+  supported_capabilities = {
+    capabilities.temperatureMeasurement,
+    capabilities.relativeHumidityMeasurement,
+    capabilities.refresh,
+    capabilities.switch,
+    capabilities.momentary,
+  },
+  capability_handlers = {
+    [capabilities.refresh.ID] = {
+      [capabilities.refresh.commands.refresh.NAME] = poll,
+    },
+    [capabilities.switch.ID] = {
+      [capabilities.switch.commands.on.NAME] = function(_, fan) set_power(fan, true) end,
+      [capabilities.switch.commands.off.NAME] = function(_, fan) set_power(fan, false) end,
+    },
+    [capabilities.momentary.ID] = {
+      [capabilities.momentary.commands.push.NAME] = push,
+    },
+  },
+})
+
+driver:run()

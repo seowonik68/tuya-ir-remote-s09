@@ -1,0 +1,51 @@
+mnmn: SmartThingsCommunity
+version: 0.0.1
+type: profile
+dashboard:
+  states:
+    - component: main
+      capability: monthdream41487.climateSummary
+      version: 1
+      idx: 0
+      group: main
+      values: []
+      composite: false
+  actions: []
+  basicPlus: []
+detailView:
+  - component: main
+    capability: temperatureMeasurement
+    version: 1
+    values: []
+    patch: []
+  - component: main
+    capability: relativeHumidityMeasurement
+    version: 1
+    values: []
+    patch: []
+  - component: main
+    capability: refresh
+    version: 1
+    values: []
+    patch: []
+automation:
+  conditions:
+    - component: main
+      capability: temperatureMeasurement
+      version: 1
+      values: []
+      patch: []
+      exclusion: []
+    - component: main
+      capability: relativeHumidityMeasurement
+      version: 1
+      values: []
+      patch: []
+      exclusion: []
+  actions:
+    - component: main
+      capability: refresh
+      version: 1
+      values: []
+      patch: []
+      exclusion: []
