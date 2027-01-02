@@ -6,9 +6,10 @@ local socket = require "cosock.socket"
 local log = require "log"
 local client = require "tuya.client"
 local fan_codes = require "fan_codes"
+local ac = require "ac"
 
 local PROFILE = "s09-main"
-local FAN = "fan" -- child key
+local FAN, AC = "fan", "ac" -- child keys
 local FAN_BUTTONS = "monthdream41487.fanButtons" -- coloured button rows of the fan
 local BUTTONS = { "speed", "swing", "mode", "timer", "sync" }
 local SUMMARY = "monthdream41487.climateSummary" -- text shown on the app card
@@ -37,14 +38,14 @@ local function exclusive(fn, ...)
   return result, err
 end
 
-local function find_fan(driver)
+local function find_child(driver, key)
   for _, d in ipairs(driver:get_devices()) do
-    if d.parent_assigned_child_key == FAN then return d end
+    if d.parent_assigned_child_key == key then return d end
   end
 end
 
 local function set_online(driver, device, online)
-  for _, d in pairs({ device, find_fan(driver) }) do
+  for _, d in pairs({ device, find_child(driver, FAN), find_child(driver, AC) }) do
     if online then d:online() else d:offline() end
   end
 end
@@ -85,6 +86,8 @@ local function poll(driver, device)
     device:emit_event(capabilities.relativeHumidityMeasurement.humidity(
       math.max(0, math.min(100, math.floor(humidity + 0.5)))))
   end
+  local air_conditioner = find_child(driver, AC)
+  if temperature and air_conditioner then ac.show_card(air_conditioner, temperature) end
   if temperature and humidity then show_summary(device, temperature, humidity) end
 end
 
@@ -96,17 +99,37 @@ local function start_polling(driver, device)
   device.thread:call_with_delay(1, function() poll(driver, device) end, "S09 first poll")
 end
 
-local function ensure_fan(driver, device)
-  if device.preferences.useFan == false or find_fan(driver) then return end
-  log.info("S09: adding the fan")
-  driver:try_create_device({
-    type = "EDGE_CHILD",
-    label = "선풍기",
-    profile = "s09-fan",
-    parent_device_id = device.id,
-    parent_assigned_child_key = FAN,
-    vendor_provided_label = "S09 Fan",
-  })
+local CHILDREN = {
+  { key = FAN, pref = "useFan", label = "선풍기", profile = "s09-fan", name = "S09 Fan" },
+  { key = AC, pref = "useAc", label = "에어컨 (IR)", profile = "s09-ac", name = "S09 Air Conditioner" },
+}
+
+local function ensure_children(driver, device)
+  for _, c in ipairs(CHILDREN) do
+    if device.preferences[c.pref] ~= false and not find_child(driver, c.key) then
+      log.info("S09: adding " .. c.name)
+      driver:try_create_device({
+        type = "EDGE_CHILD",
+        label = c.label,
+        profile = c.profile,
+        parent_device_id = device.id,
+        parent_assigned_child_key = c.key,
+        vendor_provided_label = c.name,
+      })
+    end
+  end
+end
+
+-- Sends one IR code through the S09 that the child belongs to; true when accepted.
+local function send_code(child, code, what)
+  local ip, key = settings(child:get_parent_device())
+  if not ip then
+    log.warn(what .. ": the S09 has no IP address or local key yet")
+    return false
+  end
+  local ok, err = exclusive(client.send_ir, ip, key, code)
+  if ok then log.info(what .. ": sent") else log.error(what .. ": failed: " .. tostring(err)) end
+  return ok
 end
 
 ---------------------------------------------------------------- fan
@@ -118,14 +141,7 @@ local function show_power(fan, on)
 end
 
 local function press(fan, button)
-  local ip, key = settings(fan:get_parent_device())
-  if not ip then
-    log.warn("Fan: the S09 has no IP address or local key yet")
-    return false
-  end
-  local ok, err = exclusive(client.send_ir, ip, key, fan_codes[button])
-  if ok then log.info("Fan: sent " .. button) else log.error("Fan: " .. button .. " failed: " .. tostring(err)) end
-  return ok
+  return send_code(fan, fan_codes[button], "Fan " .. button)
 end
 
 local function set_power(fan, on)
@@ -157,15 +173,18 @@ end
 
 ---------------------------------------------------------------- lifecycle
 local function device_init(driver, device)
-  if device.parent_assigned_child_key then
+  if device.parent_assigned_child_key == AC then
+    device:online()
+    return ac.init(device)
+  elseif device.parent_assigned_child_key then
     device:online()
     show_power(device, device:get_field("power") == true)
     for _, button in ipairs(BUTTONS) do show_active(device, button) end
     return
   end
   start_polling(driver, device)
-  -- Delayed so that an existing fan is loaded first after a restart.
-  device.thread:call_with_delay(5, function() ensure_fan(driver, device) end, "S09 add fan")
+  -- Delayed so that existing children are loaded first after a restart.
+  device.thread:call_with_delay(5, function() ensure_children(driver, device) end, "S09 add children")
 end
 
 local function device_info_changed(driver, device, _, args)
@@ -176,7 +195,7 @@ local function device_info_changed(driver, device, _, args)
     device:set_field("failures", 0)
     start_polling(driver, device)
   end
-  if old.useFan ~= new.useFan then ensure_fan(driver, device) end
+  if old.useFan ~= new.useFan or old.useAc ~= new.useAc then ensure_children(driver, device) end
 end
 
 -- "Scan nearby" creates the S09 once; its address and key are then entered in the settings.
@@ -201,6 +220,23 @@ for _, button in ipairs(BUTTONS) do
   button_handlers[button] = function(_, fan) press_button(fan, button) end
 end
 
+local ac_handlers = {
+  press = function(_, device, command) ac.action(device, send_code, command.args.button) end,
+}
+for _, action in ipairs(ac.ACTIONS) do
+  ac_handlers[action] = function(_, device) ac.action(device, send_code, action) end
+end
+
+local function switch_handler(on)
+  return function(_, device)
+    if device.parent_assigned_child_key == AC then ac.power(device, send_code, on) else set_power(device, on) end
+  end
+end
+
+local function ac_setter(key, argument)
+  return function(_, device, command) ac.set(device, send_code, key, command.args[argument]) end
+end
+
 local driver = Driver("tuya-ir-remote-s09", {
   discovery = discovery,
   lifecycle_handlers = { init = device_init, infoChanged = device_info_changed },
@@ -209,16 +245,29 @@ local driver = Driver("tuya-ir-remote-s09", {
     capabilities.relativeHumidityMeasurement,
     capabilities.refresh,
     capabilities.switch,
+    capabilities.airConditionerMode,
+    capabilities.airConditionerFanMode,
+    capabilities.thermostatCoolingSetpoint,
   },
   capability_handlers = {
     [capabilities.refresh.ID] = {
       [capabilities.refresh.commands.refresh.NAME] = poll,
     },
     [capabilities.switch.ID] = {
-      [capabilities.switch.commands.on.NAME] = function(_, fan) set_power(fan, true) end,
-      [capabilities.switch.commands.off.NAME] = function(_, fan) set_power(fan, false) end,
+      [capabilities.switch.commands.on.NAME] = switch_handler(true),
+      [capabilities.switch.commands.off.NAME] = switch_handler(false),
     },
     [FAN_BUTTONS] = button_handlers,
+    [ac.PANELS] = ac_handlers,
+    [capabilities.airConditionerMode.ID] = {
+      [capabilities.airConditionerMode.commands.setAirConditionerMode.NAME] = ac_setter("mode", "mode"),
+    },
+    [capabilities.airConditionerFanMode.ID] = {
+      [capabilities.airConditionerFanMode.commands.setFanMode.NAME] = ac_setter("fan", "fanMode"),
+    },
+    [capabilities.thermostatCoolingSetpoint.ID] = {
+      [capabilities.thermostatCoolingSetpoint.commands.setCoolingSetpoint.NAME] = ac_setter("temp", "setpoint"),
+    },
   },
 })
 

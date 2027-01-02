@@ -1,0 +1,216 @@
+{
+    "dashboard": {
+        "states": [],
+        "actions": [],
+        "panelItems": []
+    },
+    "detailView": [
+        {
+            "label": "무풍",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "windFreeOn",
+                    "off": "windFreeOff"
+                },
+                "state": {
+                    "value": "windFree.value",
+                    "valueType": "string",
+                    "on": "on",
+                    "off": "off",
+                    "label": "{{windFree.value}}",
+                    "alternatives": [
+                        {
+                            "key": "on",
+                            "value": "무풍 켜짐",
+                            "type": "active"
+                        },
+                        {
+                            "key": "off",
+                            "value": "무풍 꺼짐",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "상 덮개",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "topOpen",
+                    "off": "topClose"
+                },
+                "state": {
+                    "value": "top.value",
+                    "valueType": "string",
+                    "on": "open",
+                    "off": "closed",
+                    "label": "{{top.value}}",
+                    "alternatives": [
+                        {
+                            "key": "open",
+                            "value": "열림",
+                            "type": "active"
+                        },
+                        {
+                            "key": "closed",
+                            "value": "닫힘",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "중 덮개",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "middleOpen",
+                    "off": "middleClose"
+                },
+                "state": {
+                    "value": "middle.value",
+                    "valueType": "string",
+                    "on": "open",
+                    "off": "closed",
+                    "label": "{{middle.value}}",
+                    "alternatives": [
+                        {
+                            "key": "open",
+                            "value": "열림",
+                            "type": "active"
+                        },
+                        {
+                            "key": "closed",
+                            "value": "닫힘",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "하 덮개",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "bottomOpen",
+                    "off": "bottomClose"
+                },
+                "state": {
+                    "value": "bottom.value",
+                    "valueType": "string",
+                    "on": "open",
+                    "off": "closed",
+                    "label": "{{bottom.value}}",
+                    "alternatives": [
+                        {
+                            "key": "open",
+                            "value": "열림",
+                            "type": "active"
+                        },
+                        {
+                            "key": "closed",
+                            "value": "닫힘",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        },
+        {
+            "label": "덮개 3개 모두 열기 (무풍 해제)",
+            "displayType": "toggleSwitch",
+            "toggleSwitch": {
+                "command": {
+                    "on": "openAll",
+                    "off": "openAll"
+                },
+                "state": {
+                    "value": "openAll.value",
+                    "valueType": "string",
+                    "on": "active",
+                    "off": "ready",
+                    "label": "{{openAll.value}}",
+                    "alternatives": [
+                        {
+                            "key": "active",
+                            "value": "모두 열기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "ready",
+                            "value": "모두 열기",
+                            "type": "inactive"
+                        }
+                    ]
+                }
+            }
+        }
+    ],
+    "automation": {
+        "conditions": [],
+        "actions": [
+            {
+                "label": "무풍/덮개",
+                "displayType": "list",
+                "list": {
+                    "alternatives": [
+                        {
+                            "key": "topOpen",
+                            "value": "상 덮개 열기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "topClose",
+                            "value": "상 덮개 닫기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "middleOpen",
+                            "value": "중 덮개 열기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "middleClose",
+                            "value": "중 덮개 닫기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "bottomOpen",
+                            "value": "하 덮개 열기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "bottomClose",
+                            "value": "하 덮개 닫기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "windFreeOn",
+                            "value": "무풍 켜기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "windFreeOff",
+                            "value": "무풍 끄기",
+                            "type": "active"
+                        },
+                        {
+                            "key": "openAll",
+                            "value": "덮개 모두 열기",
+                            "type": "active"
+                        }
+                    ],
+                    "command": "press",
+                    "argumentType": "string"
+                }
+            }
+        ]
+    },
+    "id": "monthdream41487.acPanels",
+    "version": 1
+}

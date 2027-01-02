@@ -51,3 +51,10 @@ preferences:
     preferenceType: boolean
     definition:
       default: true
+  - title: "에어컨 사용"
+    name: useAc
+    description: "켜면 에어컨(IR) 기기가 자동으로 추가됩니다. 에어컨(IR)을 지우려면 먼저 끄세요."
+    required: false
+    preferenceType: boolean
+    definition:
+      default: true

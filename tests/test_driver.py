@@ -148,8 +148,18 @@ package.loaded["st.capabilities"] = {
   refresh = cap("refresh", "_"),
   ["monthdream41487.climateSummary"] = cap("monthdream41487.climateSummary", "summary"),
   switch = { ID = "switch", commands = { on = { NAME = "on" }, off = { NAME = "off" } },
-    switch = { on = function() return "on" end, off = function() return "off" end } },
+    switch = setmetatable({ on = function() return "on" end, off = function() return "off" end },
+      { __call = function(_, v) return { attr = "switch", value = v.value } end }) },
 }
+local caps = package.loaded["st.capabilities"]
+local function full(id, attrs, command)
+  caps[id] = { ID = id, commands = { [command] = { NAME = command } } }
+  for _, a in ipairs(attrs) do caps[id][a] = function(v) return { attr = a, value = v.value or v } end end
+end
+full("airConditionerMode", { "airConditionerMode", "supportedAcModes" }, "setAirConditionerMode")
+full("airConditionerFanMode", { "fanMode", "supportedAcFanModes" }, "setFanMode")
+full("thermostatCoolingSetpoint", { "coolingSetpoint" }, "setCoolingSetpoint")
+full("monthdream41487.acPanels", { "top", "middle", "bottom", "windFree", "openAll" }, "press")
 local function logger(_, m) logs[#logs + 1] = tostring(m or _) end
 package.loaded["log"] = { info = logger, warn = logger, error = logger }
 devices = {}
@@ -158,7 +168,7 @@ package.loaded["st.driver"] = setmetatable({}, { __call = function(_, name, t)
   t.get_devices = function() return devices end
   t.try_create_device = function(_, m) 
     created[#created + 1] = m
-    if m.type == "LAN" then devices[1] = device else devices[2] = fan end
+    if m.type == "LAN" then devices[1] = device elseif m.parent_assigned_child_key == "fan" then devices[2] = fan else devices[3] = ac end
     return true
   end
   drv = t
@@ -191,6 +201,24 @@ fan = {
     if type(e) == "table" then active[#active + 1] = e.active else fan_shown[#fan_shown + 1] = e end
   end,
 }
+local ac_fields = {}
+ac_shown = {}
+ac = {
+  parent_assigned_child_key = "ac",
+  get_parent_device = function() return device end,
+  get_field = function(_, k) return ac_fields[k] end,
+  set_field = function(_, k, v) ac_fields[k] = v end,
+  online = function() end, offline = function() end,
+  emit_event = function(_, e) ac_shown[e.attr] = type(e.value) == "table" and e.value.value or e.value end,
+}
+function ac_do(cap, command, args)
+  drv.capability_handlers[cap][command](drv, ac, { component = "main", args = args or {} })
+end
+function ac_tap(c) ac_do("monthdream41487.acPanels", c) end
+function ac_press(c) ac_do("monthdream41487.acPanels", "press", { button = c }) end
+function ac_mode(v) ac_do("airConditionerMode", "setAirConditionerMode", { mode = v }) end
+function ac_fan(v) ac_do("airConditionerFanMode", "setFanMode", { fanMode = v }) end
+function ac_temp(v) ac_do("thermostatCoolingSetpoint", "setCoolingSetpoint", { setpoint = v }) end
 function fan_switch(c) drv.capability_handlers.switch[c](drv, fan, { component = "main" }); return fan_shown[#fan_shown] end
 function fan_tap(c) drv.capability_handlers["monthdream41487.fanButtons"][c](drv, fan, { component = "main", args = {} }) end
 function fan_push(c) drv.capability_handlers["monthdream41487.fanButtons"].press(drv, fan, { component = "main", args = { button = c } }); return fan_shown[#fan_shown] end
@@ -240,10 +268,11 @@ def test_fan():
     lua.execute((ROOT / "driver/src/init.lua").read_bytes().decode(L1))
     g.device.preferences.deviceIp, g.device.preferences.localKey = "192.0.2.1", KEY.decode(L1)
     lua.execute("devices[1] = device; device.id = 'parent-id'; drv.lifecycle_handlers.init(drv, device); run_delayed()")
-    assert len(g.created) == 1 and g.created[1].type == "EDGE_CHILD"
+    assert len(g.created) == 2 and g.created[1].type == g.created[2].type == "EDGE_CHILD"
+    assert g.created[2].profile == "s09-ac"
     assert g.created[1].parent_device_id == "parent-id" and g.created[1].profile == "s09-fan"
     lua.execute("drv.lifecycle_handlers.init(drv, device); run_delayed(); drv.lifecycle_handlers.init(drv, fan)")
-    assert len(g.created) == 1 and g.fan_shown[1] == "off"  # no duplicate fan
+    assert len(g.created) == 2 and g.fan_shown[1] == "off"  # no duplicate fan
     assert list(g.active.values()) == ["speed", "swing", "mode", "timer", "sync"]
     def last(button):
         # the message must match what tinytuya sends (that one turned the real fan on)
@@ -270,6 +299,61 @@ def test_fan():
     assert len(sent) == 8                                   # sent codes are never repeated
     assert state["open"] == 0
 
+def test_ac():
+    sys.path.insert(0, str(ROOT / "tools"))
+    from ir_ac import encode
+    sent, link = [], {"mode": "ok"}
+    def dev(ip):
+        d = FakeS09(mode=link["mode"]); d.controls = sent; return d
+    lua, _ = runtime(dev)
+    g = lua.globals()
+    lua.execute(ST_STUBS)
+    lua.execute((ROOT / "driver/src/init.lua").read_bytes().decode(L1))
+    g.device.preferences.deviceIp, g.device.preferences.localKey = "192.0.2.1", KEY.decode(L1)
+    lua.execute("devices[1] = device; devices[2] = ac; drv.lifecycle_handlers.init(drv, ac)")
+    shown = lambda: tuple(g.ac_shown[k] for k in
+        ("switch", "airConditionerMode", "coolingSetpoint", "fanMode", "windFree", "top", "middle", "bottom"))
+    card = lambda: g.ac_shown["summary"].encode(L1).decode()
+    C, O = "closed", "open"
+    assert card() == "꺼짐"                                 # no reading yet
+    g.refresh(); assert card() == "꺼짐 · -1.5°C"
+    assert shown() == ("off", "cool", 24, "auto", "off", C, C, C)
+    count = 0
+    def check(expected_code, *expected):   # one new signal, equal to the verified generator
+        nonlocal count; count += 1
+        assert len(sent) == count, (len(sent), count)
+        code = json.loads(sent[-1]["data"]["dps"]["201"])["key1"]
+        assert code[1:] == expected_code, expected
+        assert shown() == expected, shown()
+    def silent(*expected): assert len(sent) == count and shown() == expected, shown()
+    g.ac_mode("wind"); g.ac_tap("topClose"); silent("off", "wind", 24, "auto", "off", C, C, C)
+    W = ("wind", 24, "auto")
+    lua.execute('ac_do("switch", "on")'); check(encode(True, *W, full=True), "on", *W, "off", O, O, O)
+    assert card() == "켜짐 · -1.5°C"
+    g.ac_tap("topOpen"); silent("on", *W, "off", O, O, O)      # already open: no toggle
+    g.ac_tap("topClose"); check(encode(True, *W, panel="top"), "on", *W, "off", C, O, O)
+    g.ac_press("middleClose"); check(encode(True, *W, panel="middle"), "on", *W, "off", C, C, O)
+    g.ac_tap("bottomClose"); check(encode(True, *W, panel="bottom"), "on", *W, "off", C, C, C)
+    g.ac_tap("middleOpen"); check(encode(True, *W, panel="middle"), "on", *W, "off", C, O, C)
+    g.ac_tap("openAll"); check(encode(True, *W), "on", *W, "off", O, O, O)
+    g.ac_tap("windFreeOn"); check(encode(True, *W, windfree=True), "on", *W, "on", C, C, C)
+    g.ac_tap("topOpen"); g.ac_press("nonsense"); silent("on", *W, "on", C, C, C)
+    g.ac_temp(26); check(encode(True, "wind", 26, "auto", windfree=True), "on", "wind", 26, "auto", "on", C, C, C)
+    g.ac_tap("windFreeOff"); check(encode(True, "wind", 26, "auto"), "on", "wind", 26, "auto", "off", O, O, O)
+    for f in ("medium", "high", "turbo"):
+        g.ac_fan(f); check(encode(True, "wind", 26, f), "on", "wind", 26, f, "off", O, O, O)
+    g.ac_fan("weird"); silent("on", "wind", 26, "turbo", "off", O, O, O)
+    for given, t in ((5, 16), (99, 30), (77, 25), (16, 16), (30, 30)):   # limits; above 45 = Fahrenheit
+        g.ac_temp(given); check(encode(True, "wind", t, "turbo"), "on", "wind", t, "turbo", "off", O, O, O)
+    for m in ("cool", "dry"):
+        g.ac_mode(m); check(encode(True, m, 30, "turbo"), "on", m, 30, "turbo", "off", O, O, O)
+    link["mode"] = "reject"
+    g.ac_temp(20); count += 1; silent("on", "dry", 30, "turbo", "off", O, O, O)   # refused: state kept
+    link["mode"] = "ok"
+    lua.execute('ac_do("switch", "off")')
+    check(encode(False, "dry", 30, "turbo", full=True), "off", "dry", 30, "turbo", "off", C, C, C)
+    assert card() == "꺼짐 · -1.5°C"
+
 def test_live():
     d = json.loads((ROOT / "tuyadevices.json").read_text(encoding="utf-8-sig"))[0]
     t0 = time.time()
@@ -283,7 +367,7 @@ def test_live():
     assert r is True or r[0] is True, r
     print(f"  REAL S09: {t / 10} C, {h} %  ({time.time() - t0:.2f} s)")
 
-tests = [test_crypto, test_client, test_driver_logic, test_fan] + ([test_live] if "--live" in sys.argv else [])
+tests = [test_crypto, test_client, test_driver_logic, test_fan, test_ac] + ([test_live] if "--live" in sys.argv else [])
 failed = 0
 for t in tests:
     try: t(); print("PASS", t.__name__)
