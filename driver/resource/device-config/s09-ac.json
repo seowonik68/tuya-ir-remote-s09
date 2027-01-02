@@ -1,0 +1,213 @@
+{
+    "mnmn": "SmartThingsCommunity",
+    "version": "0.0.1",
+    "type": "profile",
+    "dashboard": {
+        "states": [
+            {
+                "component": "main",
+                "capability": "monthdream41487.climateSummary",
+                "version": 1,
+                "idx": 0,
+                "group": "main",
+                "values": [],
+                "composite": false
+            }
+        ],
+        "actions": [
+            {
+                "component": "main",
+                "capability": "switch",
+                "version": 1,
+                "idx": 0,
+                "group": "main"
+            }
+        ],
+        "basicPlus": []
+    },
+    "detailView": [
+        {
+            "component": "main",
+            "capability": "switch",
+            "version": 1,
+            "values": [],
+            "patch": []
+        },
+        {
+            "component": "main",
+            "capability": "airConditionerMode",
+            "version": 1,
+            "values": [],
+            "patch": []
+        },
+        {
+            "component": "main",
+            "capability": "thermostatCoolingSetpoint",
+            "version": 1,
+            "values": [
+                {
+                    "key": "coolingSetpoint.value",
+                    "range": [
+                        16,
+                        30
+                    ],
+                    "step": 1
+                }
+            ],
+            "patch": []
+        },
+        {
+            "component": "main",
+            "capability": "airConditionerFanMode",
+            "version": 1,
+            "values": [],
+            "patch": [
+                {
+                    "op": "replace",
+                    "path": "/0/list/command/alternatives/12/value",
+                    "value": "약풍"
+                },
+                {
+                    "op": "replace",
+                    "path": "/0/list/command/alternatives/13/value",
+                    "value": "강풍"
+                },
+                {
+                    "op": "replace",
+                    "path": "/0/list/state/alternatives/12/value",
+                    "value": "약풍"
+                },
+                {
+                    "op": "replace",
+                    "path": "/0/list/state/alternatives/13/value",
+                    "value": "강풍"
+                }
+            ]
+        },
+        {
+            "component": "main",
+            "capability": "monthdream41487.acPanels",
+            "version": 1,
+            "values": [],
+            "patch": []
+        }
+    ],
+    "automation": {
+        "conditions": [
+            {
+                "component": "main",
+                "capability": "switch",
+                "version": 1,
+                "values": [],
+                "patch": [],
+                "exclusion": []
+            },
+            {
+                "component": "main",
+                "capability": "airConditionerMode",
+                "version": 1,
+                "values": [],
+                "patch": [],
+                "exclusion": []
+            },
+            {
+                "component": "main",
+                "capability": "thermostatCoolingSetpoint",
+                "version": 1,
+                "values": [
+                    {
+                        "key": "coolingSetpoint.value",
+                        "range": [
+                            16,
+                            30
+                        ],
+                        "step": 1
+                    }
+                ],
+                "patch": [],
+                "exclusion": []
+            },
+            {
+                "component": "main",
+                "capability": "airConditionerFanMode",
+                "version": 1,
+                "values": [],
+                "patch": [
+                    {
+                        "op": "replace",
+                        "path": "/0/list/alternatives/12/value",
+                        "value": "약풍"
+                    },
+                    {
+                        "op": "replace",
+                        "path": "/0/list/alternatives/13/value",
+                        "value": "강풍"
+                    }
+                ],
+                "exclusion": []
+            }
+        ],
+        "actions": [
+            {
+                "component": "main",
+                "capability": "switch",
+                "version": 1,
+                "values": [],
+                "patch": [],
+                "exclusion": []
+            },
+            {
+                "component": "main",
+                "capability": "airConditionerMode",
+                "version": 1,
+                "values": [],
+                "patch": [],
+                "exclusion": []
+            },
+            {
+                "component": "main",
+                "capability": "thermostatCoolingSetpoint",
+                "version": 1,
+                "values": [
+                    {
+                        "key": "coolingSetpoint.value",
+                        "range": [
+                            16,
+                            30
+                        ],
+                        "step": 1
+                    }
+                ],
+                "patch": [],
+                "exclusion": []
+            },
+            {
+                "component": "main",
+                "capability": "airConditionerFanMode",
+                "version": 1,
+                "values": [],
+                "patch": [
+                    {
+                        "op": "replace",
+                        "path": "/0/list/alternatives/12/value",
+                        "value": "약풍"
+                    },
+                    {
+                        "op": "replace",
+                        "path": "/0/list/alternatives/13/value",
+                        "value": "강풍"
+                    }
+                ],
+                "exclusion": []
+            },
+            {
+                "component": "main",
+                "capability": "monthdream41487.acPanels",
+                "version": 1,
+                "values": [],
+                "patch": [],
+                "exclusion": []
+            }
+        ]
+    }
+}
